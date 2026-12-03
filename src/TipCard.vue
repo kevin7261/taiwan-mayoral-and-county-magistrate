@@ -11,8 +11,12 @@
         <div v-if="tip.life" class="tc-row tc-life">{{ tip.life }}</div>
         <div class="tc-row"><i class="dot" :style="{ background: tip.color }"></i>{{ tip.party }}</div>
         <div class="tc-row tc-unit">{{ tip.unit }}</div>
-        <div class="tc-row tc-date">{{ tip.from }} – {{ tip.to }}</div>
-        <div class="tc-row tc-dim">在任 {{ tip.dur }}<template v-if="tip.terms > 1">・連任，共 {{ tip.terms }} 任</template></div>
+        <!-- 當選、還沒就職的：當選日、就職日 -->
+        <div v-if="tip.elect" class="tc-row tc-date">{{ tip.elect }}</div>
+        <template v-else>
+          <div class="tc-row tc-date">{{ tip.from }} – {{ tip.to }}</div>
+          <div class="tc-row tc-dim">在任 {{ tip.dur }}<template v-if="tip.terms > 1">・連任，共 {{ tip.terms }} 任</template></div>
+        </template>
       </template>
       <div v-if="tip.note" class="tc-row tc-dim">{{ tip.note }}</div>
       <a v-if="tip.sheet || tip.pin" class="btn btn-sm btn-tb active tc-open" :href="tip.url" target="_blank" rel="noopener"><span class="material-symbols-outlined">open_in_new</span>維基百科</a>
@@ -48,6 +52,8 @@ watch(() => props.tip, async (t) => {
 .tc-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
 .tc-name .badge { padding: 2px 6px; border-radius: 999px; background: rgba(var(--fg), 0.1); color: var(--text); font-size: 11px; font-weight: 500; }
 .tc-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* 黨色方塊跟黨名的字對齊：思源黑體的字落在行框中線偏上一點，方塊照行框置中會看起來偏低，往上提 1px */
+.tc-row .dot { position: relative; top: -1px; }
 .tc-unit { color: var(--muted); }
 .tc-life { margin: -2px 0 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tc-date { margin-top: 4px; font-variant-numeric: tabular-nums; }

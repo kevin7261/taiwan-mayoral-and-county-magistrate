@@ -25,14 +25,18 @@ export const count = (() => {
 })()
 
 // 每個縣市畫出來的任期（一段＝一人，連任合在一起）：縣轄市時期不畫（新竹市、嘉義市 1982-07-01 升格省轄市後才開始）
-export const RUNS = Object.fromEntries(Object.entries(H.counties).map(([name, c]) => [name, lines(c.terms.filter((t) => t.start < H.asOf && t.note !== '縣轄市'))]))
-// 格子、地圖上名字後面的註記：官派等、代理、補選、現任
-export const termTags = (t) => [...tagsOf(t), t.end === H.asOf && '現任'].filter(Boolean)
+export const RUNS = Object.fromEntries(Object.entries(H.counties).map(([name, c]) => [name, lines(c.terms.filter((t) => t.start < H.until && t.note !== '縣轄市'))]))
+// 現任＝資料截止日（今天）在任期裡
+export const isNow = (t) => t.start <= H.asOf && H.asOf < (t.end ?? H.until)
+// 格子、地圖上名字後面的註記：官派等、代理、補選、當選、現任
+export const termTags = (t) => [...tagsOf(t), isNow(t) && '現任'].filter(Boolean)
+// 卸任那一格寫什麼：還沒就職的當選人＝任期結束日；沒寫卸任日的（現任總統）＝現任；其他寫日期
+export const endOf = (t) => (t.start > H.asOf ? ymd(t.end) : !t.end ? '現任' : ymd(t.end))
 // 點了開的網址：維基條目；表格裡沒連到條目的用名字搜尋
 export const termUrl = (t) => (t.wiki ? wiki(t.wiki) : `https://zh.wikipedia.org/w/index.php?search=${encodeURIComponent(t.name)}`)
 
-// 時間範圍：最早的第一任民選 → 資料截止日；位置先算成「年」，畫的時候再乘上每年幾 px
-export const Y0 = yr(Object.values(H.counties).reduce((m, c) => (c.from < m ? c.from : m), '9999')), Y1 = yr(H.asOf)
+// 時間範圍：最早的第一任民選 → H.until（2026 當選人的任期結束：2030-12-25）；位置先算成「年」，畫的時候再乘上每年幾 px。NOW＝資料截止日（今天）
+export const Y0 = yr(Object.values(H.counties).reduce((m, c) => (c.from < m ? c.from : m), '9999')), Y1 = yr(H.until), NOW = yr(H.asOf)
 // 年（小數）→ 日期
 export function fromYr(v) {
   const y = Math.floor(v), ms = Date.UTC(y, 0, 1) + (v - y) * (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1))
@@ -42,7 +46,7 @@ export function fromYr(v) {
 export const cutsOf = (dates, a, b) => dates.map((d) => yr(d) - Y0 - a).filter((v) => v > 0 && v < b - a)
 // 總統（顏色＝中央執政黨）
 export const PRES = PRESIDENTS.map((p) => {
-  const a = Math.max(Y0, yr(p.start)) - Y0, b = Math.min(Y1, yr(p.end ?? H.asOf)) - Y0
+  const a = Math.max(Y0, yr(p.start)) - Y0, b = Math.min(Y1, yr(p.end ?? p.until ?? H.until)) - Y0
   return { ...p, a, b, cuts: cutsOf(p.cuts ?? [], a, b), tip: `總統 ${p.name}（${PARTY_SHORT[p.party]}）${p.start}–${p.end ?? '現任'}${p.note ? `　${p.note}` : ''}` }
 }).filter((p) => p.b > p.a)
 // 大事（照時間排）
@@ -84,6 +88,9 @@ export function presTip(p, pos) {
   return { pos, name: p.name, tags: p.end ? [] : ['現任'], color: COLOR[p.party], party: p.party === 'kmt' ? '中國國民黨' : '民主進步黨', unit: '中華民國總統', from: ymd(p.start), to: ymd(end, H.asOf), dur: span(p.start, end), terms: p.cuts.length + 1, note: p.note, photo: photos[p.name], life: life(p.name), url: wiki(p.name) }
 }
 // 縣市長的卡片（t＝RUNS 裡的一段）
+// 還沒就職的當選人：不寫任期多久，改寫當選日、就職日；現任的在任多久算到今天
 export function termTip(t, pos) {
-  return { pos, name: t.name, tags: termTags(t), color: colorOf(t), party: t.partyName, unit: `${t.unit}${t.unit.endsWith('市') ? '市長' : '縣長'}`, from: ymd(t.start), to: ymd(t.end, H.asOf), dur: span(t.start, t.end), terms: t.cuts.length + 1, photo: photos[t.wiki], life: life(t.wiki ?? t.name), url: termUrl(t) }
+  const pending = t.start > H.asOf, end = t.end < H.asOf ? t.end : H.asOf
+  return { pos, name: t.name, tags: termTags(t), color: colorOf(t), party: t.partyName, unit: `${t.unit}${t.unit.endsWith('市') ? '市長' : '縣長'}${pending ? '當選人' : ''}`, from: ymd(t.start), to: endOf(t), dur: span(t.start, end), terms: t.cuts.length + 1, photo: photos[t.wiki], life: life(t.wiki ?? t.name), url: termUrl(t),
+    elect: pending && `${ymd(H.elected)} 當選・${ymd(t.start)} 就職`, note: t.recount ? '票數接近，正在驗票；以中選會公告為準' : '' }
 }

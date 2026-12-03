@@ -159,8 +159,9 @@ a { color: inherit; text-decoration: none; }
 .ev.up { color: var(--ev-up); } /* 縣市升格／改制 */
 .ev small { margin-right: 0.5em; color: inherit; font-weight: 500; font-size: 0.86em; font-variant-numeric: tabular-nums; }
 .blk { position: absolute; overflow: clip; transition: transform 0.12s ease-out, filter 0.12s, box-shadow 0.12s; border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); color: #fff; line-height: 1.2; cursor: pointer; } /* 上緣一條亮邊：有一點立體 */
-/* 滑鼠移上去：那一格放大、變亮、浮起來（不畫白框） */
-.blk:hover { z-index: 1; transform: scale(1.12); filter: brightness(1.15); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), var(--lift); }
+/* 滑鼠移上去：那一格放大、變亮、浮起來（不畫白框）。z-index 5＝蓋過凍結的縣市名列（3）、左上角（4）、左邊三欄（2）：
+   最上面一排（近到久時的現任）放大時不會被縣市名那一列切掉（.body 沒有自己的疊放層，這裡的 z-index 直接跟凍結的列、欄比） */
+.blk:hover { z-index: 5; transform: scale(1.12); filter: brightness(1.15); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), var(--lift); }
 /* 名字：四邊跟格子留 Bootstrap 的 p-1（0.25rem）；格子比畫面長、捲過頭時留在看得到的地方（貼著凍結的列、欄）；
    註記接在名字後面，欄太窄放不下就折到下一行 */
 .blk span { position: sticky; display: block; width: fit-content; max-width: 100%; padding: 0.25rem; text-shadow: 0 0 2px rgba(0, 0, 0, 0.5); }
@@ -170,6 +171,7 @@ a { color: inherit; text-decoration: none; }
 .blk.noted { background-image: repeating-linear-gradient(135deg, rgba(var(--shade), 0.4) 0 2px, transparent 2px 6px); } /* 非民選：黨色＋斜線 */
 .blk em { display: inline-block; margin-left: 1px; padding: 0 1px; vertical-align: 0.1em; border-radius: 2px; background: rgba(var(--shade), 0.75); font-style: normal; font-size: 0.7em; letter-spacing: -0.03em; white-space: nowrap; } /* 註記（官派、代理、補選、現任）：接在名字後面 */
 .blk em.now { padding: 0; background: none; opacity: 0.9; } /* 現任：不要黑底 */
+.blk.elect { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); opacity: 0.85; } /* 2026 當選、還沒就職：淡一點、描一圈白邊 */
 .blk.acting::before { content: ''; position: absolute; inset: 0; background: rgba(var(--shade), 0.45); } /* 代理：黨色壓暗、字不變 */
 
 /* ── 觸控螢幕：沒有滑鼠移上去這回事（不然點過的按鈕、格子會一直停在放大的樣子） */

@@ -78,14 +78,9 @@
               <path v-if="s.run?.note" :d="s.d" fill="url(#hatch)" class="over" filter="url(#gap)" />
             </g>
           </g>
-          <!-- 滑鼠移到的那個縣市：在所有縣市上面再畫一份，放大、變亮、浮起來（跟格子一樣；直接放大原本那一份會被旁邊的縣市蓋住） -->
-          <g v-if="hot" :key="hot.key" class="lift">
-            <path :d="hot.d" :fill="hot.fill" filter="url(#bevel)" />
-            <path v-if="hot.run?.note" :d="hot.d" fill="url(#hatch)" filter="url(#gap)" />
-          </g>
           <!-- 字畫在所有縣市上面 -->
           <!-- 字（和照片）：位置是 labels 排過的，互相不會蓋到；被推離原位比較遠的畫一條細線指回去 -->
-          <g v-for="s in labels" :key="s.key" class="label">
+          <g v-for="s in labels" :id="`lab-${s.key}`" :key="s.key" class="label">
             <line v-if="s.far" class="lead" :x1="s.x" :y1="s.ay" :x2="s.lx" :y2="s.cy" />
             <!-- 照片（開了「照片」、而且這位首長的維基條目有主圖）：一個圓形的頭像，放在字的上面，外圈是黨色 -->
             <g v-if="s.face" class="face">
@@ -97,6 +92,13 @@
               <tspan v-if="show.name && s.run" class="name" :x="s.lx" :dy="unitOn ? '1.15em' : 0">{{ s.run.name }}<tspan v-if="s.tag" class="tag" dx="2">{{ s.tag }}</tspan></tspan>
             </text>
           </g>
+          <!-- 滑鼠移到的那個縣市：在所有縣市上面再畫一份，放大、變亮、浮起來（跟格子一樣；直接放大原本那一份會被旁邊的縣市蓋住）。
+               畫在字的後面＝最上面（旁邊縣市的字、照片不會壓到它）；它自己的字用 <use> 再畫一次，疊在上面 -->
+          <g v-if="hot" :key="hot.key" class="lift">
+            <path :d="hot.d" :fill="hot.fill" filter="url(#bevel)" />
+            <path v-if="hot.run?.note" :d="hot.d" fill="url(#hatch)" filter="url(#gap)" />
+          </g>
+          <use v-if="hot" :href="`#lab-${hot.key}`" class="lift-label" />
         </svg>
         <!-- 左上角：那一天的日期、總統、各黨幾個縣市 -->
         <div ref="sumEl" class="sum kcard">
@@ -131,7 +133,7 @@
               <img v-if="photos[r.t.wiki]" class="hr-photo" :src="photos[r.t.wiki]" alt="" loading="lazy" />
               <span v-else class="hr-photo none">{{ r.t.name[0] }}</span>
               <span class="hr-main"><b>{{ r.t.name }}</b><em v-for="g in r.tags" :key="g">{{ g }}</em><small v-if="r.unit">{{ r.unit }}</small></span>
-              <span class="hr-date">{{ ymd(r.t.start) }}<br>{{ ymd(r.t.end, H.asOf) }}</span>
+              <span class="hr-date">{{ ymd(r.t.start) }}<br>{{ endOf(r.t) }}</span>
               <!-- 開這個人的維基百科條目（沒有條目的＝用名字搜尋） -->
               <a class="hr-wiki" :href="termUrl(r.t)" target="_blank" rel="noopener" :title="`維基百科：${r.t.name}`" :aria-label="`維基百科：${r.t.name}`" @click.stop @keydown.enter.stop><span class="material-symbols-outlined">open_in_new</span></a>
             </div>
@@ -155,7 +157,7 @@ import { plain, vacant } from './theme.js'
 import NOW from './data/county-now.json'
 import OLD from './data/county-2010.json'
 import { COLOR, MERGED, MERGE_DAY, UNKNOWN, colorOf, yr, ymd } from './parties.js'
-import { EVS, H, PRES, RUNS, Y0, Y1, fromYr, loadPhotos, photos, presTip, termTags, termTip, termUrl, tipPos, wiki } from './shared.js'
+import { EVS, H, NOW as TODAY, PRES, RUNS, Y0, Y1, endOf, fromYr, loadPhotos, photos, presTip, termTags, termTip, termUrl, tipPos, wiki } from './shared.js'
 
 const YEAR_W = 28, HEAD = 40 // 年份欄的寬、欄名那一列的高（跟編年表一樣）
 const NARROW = 720 // 畫面比這個窄＝手機版面
@@ -165,8 +167,9 @@ const SHOW = [['unit', '縣市名'], ['name', '市長名'], ['color', '政黨色
 const show = reactive({ unit: true, name: true, color: true, photo: false }) // 照片預設關（跟編年表一樣）
 
 // ── 選到的那一天：tv＝年（小數），date＝日期
-const tv = ref(Y1)
-const date = computed(() => (tv.value >= Y1 ? H.asOf : fromYr(Math.max(Y0, tv.value))))
+// 一開始在今天（資料截止日）；時間軸畫到 H.until（2026 當選人的任期結束）
+const tv = ref(TODAY)
+const date = computed(() => (tv.value === TODAY ? H.asOf : tv.value >= Y1 ? H.until : fromYr(Math.max(Y0, tv.value))))
 const go = (d) => { playing.value = false; tv.value = Math.min(Y1, Math.max(Y0, yr(d))) }
 // 首長有變動的日子（每一段任期的就任日）：上一次、下一次
 const CHANGES = [...new Set(Object.values(RUNS).flatMap((r) => r.map((t) => t.start)))].filter((d) => yr(d) > Y0).sort()
@@ -215,14 +218,14 @@ const yy = (v) => (rev.value ? SPAN - v : v)
 const top = (b) => (rev.value ? SPAN - b.b : b.a) // 一格的上緣
 const cut = (b, c) => (rev.value ? b.b - b.a - c : c) // 連任的虛線離上緣多遠
 // 格子裡的兩行日期：上面那一行是格子上緣的日期（遠到近＝就任、卸任；近到遠＝卸任、就任）
-const dates = (t) => { const d = [ymd(t.start), ymd(t.end ?? H.asOf, H.asOf)]; return rev.value ? d.reverse() : d }
+const dates = (t) => { const d = [ymd(t.start), endOf(t)]; return rev.value ? d.reverse() : d }
 const headY = computed(() => yy(tv.value - Y0) * py.value) // 選到的那一天在時間軸上的位置
 const pres = computed(() => PRES.map((p) => ({ ...p, h: Math.max(1, (p.b - p.a) * py.value - 1) })))
 const events = computed(() => {
   let prev = -99
   return EVS.map((e) => ({ ...e, p: yy(e.y) * py.value })).sort((a, b) => a.p - b.p).map((e) => ({ ...e, ly: (prev = Math.max(e.p, prev + 13)) }))
 })
-const president = computed(() => PRES.find((p) => p.start <= date.value && (date.value < (p.end ?? '9999') )))
+const president = computed(() => PRES.find((p) => p.start <= date.value && date.value < (p.end ?? p.until ?? '9999')))
 // 在時間軸上點、拖＝選那一天
 const scrubbing = ref(false)
 function onScrub(e) {
@@ -255,7 +258,7 @@ function onAxisHover(e) {
   onPresHover(e)
   if (scrubbing.value) return (ghost.value = null)
   const { v } = pick(e)
-  ghost.value = { y: yy(v - Y0) * py.value, label: ymd(v >= Y1 ? H.asOf : fromYr(v)) }
+  ghost.value = { y: yy(v - Y0) * py.value, label: ymd(v >= Y1 ? H.until : fromYr(v)) }
 }
 
 // ── 地圖
@@ -339,7 +342,7 @@ const layout = computed(() => {
   return { boxes, now: build(GEO.now), old: build(GEO.old) }
 })
 // 那一天誰在任
-const runAt = (county, d, unit) => RUNS[county]?.find((t) => t.start <= d && (d < t.end || t.end === H.asOf) && (!unit || t.unit === unit))
+const runAt = (county, d, unit) => RUNS[county]?.find((t) => t.start <= d && (d < t.end || t.end === H.until) && (!unit || t.unit === unit))
 // 代理：黨色壓暗（跟編年表一樣蓋 45% 的黑）
 const dim = (hex) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55 + [14, 14, 15][(i - 1) / 2] * 0.45).toString(16).padStart(2, '0')).join('')}`
 const shapes = computed(() => {
@@ -349,7 +352,7 @@ const shapes = computed(() => {
     const sub = (s.county === '新竹市' || s.county === '嘉義市') && d < CITY_SINCE
     const run = sub ? runAt(`${s.county.slice(0, 2)}縣`, d) : runAt(s.county, d, s.unit)
     const c = run ? (show.color ? colorOf(run) : plain()) : vacant() // 不顯示政黨色＝灰；沒有首長（出缺、維基沒資料）＝底色（theme.js）
-    return { ...s, sub, run, fill: run?.acting ? dim(c) : c, unit: run?.unit ?? s.name, tag: run ? termTags(run).filter((g) => g !== '現任').join('・') : '', ring: run ? colorOf(run) : vacant() }
+    return { ...s, sub, run, fill: run?.acting ? dim(c) : c, unit: run?.unit ?? s.name, tag: run ? termTags(run).filter((g) => g !== '現任' && g !== '當選').join('・') : '', ring: run ? colorOf(run) : vacant() }
   })
 })
 // 字（和照片）排位置：每個縣市的字佔一個方框（照片在上、縣市名、首長名），從原本的位置（縣市裡面）出發，
@@ -492,6 +495,7 @@ onBeforeUnmount(() => {
 .county.sub path { stroke: none; } /* 縣轄市時期的新竹市、嘉義市：併在縣裡，不畫界線 */
 .county.none path { cursor: default; }
 /* 滑鼠移上去：變亮 15%、浮起來（縣市比格子大很多，只放大 3%，不然會蓋住旁邊的縣市） */
+.lift-label { pointer-events: none; }
 .lift { pointer-events: none; transform-box: fill-box; transform-origin: center; transform: scale(1.03); filter: brightness(1.15) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55)); animation: lift 0.12s ease-out; }
 @keyframes lift { from { transform: scale(1); filter: brightness(1) drop-shadow(0 0 0 rgba(0, 0, 0, 0)); } }
 @media (hover: none) { .lift { display: none; } }

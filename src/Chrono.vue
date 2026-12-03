@@ -58,7 +58,9 @@
         <!-- 格子：一格一人，點了開維基 -->
         <div class="body" :style="{ backgroundSize: `${px}px 100%` }">
           <div v-for="y in ticks" :key="y" class="line" :style="{ top: `${yy(y - Y0) * py}px` }"></div>
-          <div v-for="(b, i) in shown" :key="b.id" class="blk" :class="{ acting: b.t.acting, noted: b.t.note }" :aria-label="b.tip" :data-i="i" :data-url="b.url"
+          <!-- 今天（資料截止日）：之後是還沒發生的（現任做到 12-25、當選人的任期） -->
+          <div class="line today" :title="`今天 ${ymd(H.asOf)}`" :style="{ top: `${yy(NOW - Y0) * py}px` }"></div>
+          <div v-for="(b, i) in shown" :key="b.id" class="blk" :class="{ acting: b.t.acting, noted: b.t.note, elect: b.t.elect }" :aria-label="b.tip" :data-i="i" :data-url="b.url"
             :style="{ left: `${b.col * px}px`, width: `${b.span * px - 2}px`, top: `${top(b) * py}px`, height: `${b.h}px`, ...bg(b.color, b.t.wiki, b.t.note) }">
             <i v-for="c in b.cuts" :key="c" class="cut" :style="{ top: `${cut(b, c) * py}px` }"></i>
             <span v-if="b.hf >= 11 && (show.name || show.time)" :style="{ top: `${headH}px`, left: `${axisW}px` }"><template v-if="show.name"><b>{{ b.t.name }}</b><em v-for="g in b.tags" :key="g" :class="{ now: g === '現任' }">{{ g }}</em></template><template v-if="show.time"><small v-if="b.hf >= (show.name ? 27 : 14)">{{ dates(b.t)[0] }}</small><small v-if="b.hf >= (show.name ? 36 : 23)">{{ dates(b.t)[1] }}</small></template><small v-if="show.color && b.hf >= 58 && px / f >= 90">{{ b.t.partyName }}</small></span>
@@ -79,7 +81,7 @@ import ToolBar from './ToolBar.vue'
 import { REV_DEFAULT, rev } from './mode.js'
 import { plain } from './theme.js'
 import { COLOR, MERGED, MERGE_DAY, colorOf, yr, ymd } from './parties.js'
-import { EVS, H, PRES, RUNS, Y0, Y1, cutsOf, loadPhotos, photos, presTip, termTags, termTip, termUrl, tipPos, wiki } from './shared.js'
+import { EVS, H, NOW, PRES, RUNS, Y0, Y1, cutsOf, endOf, loadPhotos, photos, presTip, termTags, termTip, termUrl, tipPos, wiki } from './shared.js'
 
 const props = defineProps({ active: { type: Boolean, default: true } }) // 這個分頁是不是正在看（藏起來時不收鍵盤）
 const YEAR_W = 28, HEAD = 40 // 年份欄的寬、上面縣市名那一列的高（100%、預設字級時的 px）
@@ -112,7 +114,7 @@ const blocks = cols.flatMap((c) => RUNS[c.name].map((t) => {
   return {
     id: t.unit + t.start, t, a, b, color: colorOf(t), tags: termTags(t), cuts: cutsOf(t.cuts, a, b), url: termUrl(t),
     col: c.col + (after || c.units.length === 1 ? 0 : c.units.indexOf(t.unit)), span: after ? c.units.length : 1,
-    tip: `${t.unit}　${t.start}–${t.end === H.asOf ? '現任' : t.end}　${termTags(t).map((g) => `${g} `).join('')}${t.name}（${t.partyName}）`,
+    tip: `${t.unit}　${t.start}–${endOf(t)}　${termTags(t).map((g) => `${g} `).join('')}${t.name}（${t.partyName}）`,
   }
 }).filter((b) => b.b > b.a))
 
@@ -152,7 +154,7 @@ const yy = (v) => (rev.value ? SPAN - v : v)
 const top = (b) => (rev.value ? SPAN - b.b : b.a) // 一格的上緣
 const cut = (b, c) => (rev.value ? b.b - b.a - c : c) // 連任的虛線離上緣多遠
 // 格子裡的兩行日期：上面那一行是格子上緣的日期（遠到近＝就任、卸任；近到遠＝卸任、就任）
-const dates = (t) => { const d = [ymd(t.start), ymd(t.end ?? H.asOf, H.asOf)]; return rev.value ? d.reverse() : d }
+const dates = (t) => { const d = [ymd(t.start), endOf(t)]; return rev.value ? d.reverse() : d }
 const sized = (b) => { const h = Math.max(1, (b.b - b.a) * py.value - 1); return { ...b, h, hf: h / f.value } }
 const shown = computed(() => blocks.map(sized))
 const pres = computed(() => PRES.map(sized))
@@ -352,4 +354,5 @@ onBeforeUnmount(() => {
 /* 格子區：直線＝欄的格線，橫線＝年份 */
 .body { grid-area: 3 / 3; position: relative; background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px); background-position: -1px 0; }
 .line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); }
+.line.today { z-index: 1; border-top: 1px dashed var(--accent); pointer-events: none; } /* 今天：蓋在格子上面 */
 </style>

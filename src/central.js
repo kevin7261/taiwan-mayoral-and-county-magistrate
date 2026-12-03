@@ -8,7 +8,7 @@ export const PRESIDENTS = [
   { name: '陳水扁', party: 'dpp', start: '2000-05-20', end: '2008-05-20', cuts: ['2004-05-20'], note: '第一次政黨輪替' },
   { name: '馬英九', party: 'kmt', start: '2008-05-20', end: '2016-05-20', cuts: ['2012-05-20'], note: '第二次政黨輪替' },
   { name: '蔡英文', party: 'dpp', start: '2016-05-20', end: '2024-05-20', cuts: ['2020-05-20'], note: '第三次政黨輪替' },
-  { name: '賴清德', party: 'dpp', start: '2024-05-20' },
+  { name: '賴清德', party: 'dpp', start: '2024-05-20', until: '2028-05-20' }, // until＝這一任任期結束：畫到這裡（時間軸畫到 2030，之後是誰還不知道）
 ]
 export const PARTY_SHORT = { kmt: '國民黨', dpp: '民進黨' }
 
@@ -32,4 +32,5 @@ export const EVENTS = [
   { date: '2010-12-25', label: '五都升格', kind: 'up', note: '臺北縣升格新北市，臺中、臺南、高雄縣市合併升格' },
   { date: '2014-11-29', label: '九合一選舉', note: '直轄市長和縣市長首次合併在同一天選舉（之後每四年一次，同年 12-25 就任）' },
   { date: '2014-12-25', label: '桃園升格', kind: 'up', note: '桃園縣升格直轄市' },
+  { date: '2026-11-28', label: '九合一選舉', note: '22 縣市長當選人 2026-12-25 就職（花蓮、雲林驗票中）' },
 ]

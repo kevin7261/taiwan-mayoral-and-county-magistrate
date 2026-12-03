@@ -15,7 +15,7 @@ export const ymd = (d, asOf) => (d === asOf ? '現任' : (/^(19|20)/.test(d) ? `
 // 黨籍不詳（官派、縣轄市時期有些表沒寫黨籍）
 export const UNKNOWN = '#5a5a5e'
 export const colorOf = (t) => COLOR[t.party] ?? UNKNOWN
-// 格子上名字旁邊的註記：非民選（官派、戰地政務）、代理、補選
-export const tagsOf = (t) => [t.note, t.acting && '代理', t.by && '補選'].filter(Boolean)
-// 同一人連任才合成一格：民選／官派、代理、補選要一樣（高玉樹 1964 民選、1967 改官派要分開；補選那一任自己一格）
-export const sameRun = (a, b) => a.name === b.name && a.end === b.start && a.note === b.note && !!a.acting === !!b.acting && !!a.by === !!b.by && b.start !== MERGE_DAY
+// 格子上名字旁邊的註記：非民選（官派、戰地政務）、代理、補選、當選（2026 選上、還沒就職）、驗票中
+export const tagsOf = (t) => [t.note, t.acting && '代理', t.by && '補選', t.elect && '當選', t.recount && '驗票中'].filter(Boolean)
+// 同一人連任才合成一格：民選／官派、代理、補選要一樣（高玉樹 1964 民選、1967 改官派要分開；補選那一任自己一格）；還沒就職的當選人自己一格
+export const sameRun = (a, b) => !b.elect && a.name === b.name && a.end === b.start && a.note === b.note && !!a.acting === !!b.acting && !!a.by === !!b.by && b.start !== MERGE_DAY

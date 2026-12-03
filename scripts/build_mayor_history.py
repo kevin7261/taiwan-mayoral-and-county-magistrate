@@ -17,7 +17,9 @@
 
 輸出 src/data/mayor-history.json：{ asOf, periods: { 期間: [起, 迄) }, parties, counties: { 縣市: { from, periods: { 期間: { days, share: {黨: 比例} } }, terms: [...] } },
   people: { 維基條目名（沒有條目的用姓名）: { born?, died?（YYYY-MM-DD，只知道年的寫 YYYY）, photo?（條目主圖的縮圖網址） } },
-  old: { 合併前的舊縣、舊市（臺中縣、臺中市（合併前）…）: 同上，只算自己那一邊 } }
+  old: { 合併前的舊縣、舊市（臺中縣、臺中市（合併前）…）: 同上，只算自己那一邊 },
+  until（時間軸畫到哪天） }
+terms 裡 2026 選上、還沒就職的（ELECT）：start＝就職日、end＝until、elect: true（驗票中的 recount: true）；不算進比例。現任的 end 改成就職日
 """
 import json, re, subprocess, time, urllib.parse, urllib.request
 from datetime import date, timedelta
@@ -26,7 +28,8 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).parent.parent
 RAW = ROOT / 'data/raw/wiki'
-AS_OF = date(2026, 11, 1)  # 「現任」算到這天
+AS_OF = date(2026, 12, 4)  # 「現任」算到這天（比例也只算到這天）
+UNTIL = date(2030, 12, 25)  # 2026 當選人這一任的任期結束（四年）：編年表、地圖的時間軸畫到這天
 # 期間 → [起, 迄)：全部、1990 年後、1996 年後，和四個十年（年份含頭含尾，例如 1981–1990 ＝ 1981-01-01 到 1991-01-01 前一天）
 PERIODS = {
     'all': (None, AS_OF), '1990': (date(1990, 1, 1), AS_OF), '1996': (date(1996, 1, 1), AS_OF),
@@ -62,6 +65,21 @@ COUNTIES = {
 }
 # 合併前兩邊的名字（條目 → 那一邊叫什麼），tooltip 用
 UNIT = {'臺北縣縣長': '臺北縣', '新北市市長': '新北市', '桃園縣縣長': '桃園縣', '桃園市市長': '桃園市', '臺中縣縣長': '臺中縣', '臺南縣縣長': '臺南縣', '高雄縣縣長': '高雄縣'}
+# 2026-11-28 九合一選舉的當選人（中央社 2026-11-30 整理的名單；中選會公告前以媒體報導為準）：2026-12-25 就職。
+# 當成一段任期加在每個縣市的最後（就職日 → 任期結束 UNTIL），現任的卸任日改成就職日；還沒就職，不算進比例，網頁上標「當選」。
+# 就職後維基會更新：重抓（刪 data/raw/wiki/）、把 AS_OF 移到就職後，這一段就可以拿掉
+# 縣市 → (姓名, 當選時黨籍, 維基條目, 驗票中)。花蓮（游淑貞自行宣布當選、差不到 400 票）、雲林（差 173 票）在驗票
+ELECTION_DAY, INAUGURATION = date(2026, 11, 28), date(2026, 12, 25)
+ELECT = {
+    '臺北市': ('蔣萬安', '中國國民黨', '蔣萬安'), '新北市': ('李四川', '中國國民黨', '李四川'), '桃園市': ('張善政', '中國國民黨', '張善政'),
+    '臺中市': ('何欣純', '民主進步黨', '何欣純'), '臺南市': ('陳亭妃', '民主進步黨', '陳亭妃'), '高雄市': ('賴瑞隆', '民主進步黨', '賴瑞隆'),
+    '基隆市': ('謝國樑', '中國國民黨', '謝國樑'), '新竹市': ('高虹安', '無黨籍', '高虹安'), '新竹縣': ('鄭朝方', '民主進步黨', '鄭朝方'),
+    '苗栗縣': ('鍾東錦', '中國國民黨', '鍾東錦'), '彰化縣': ('陳素月', '民主進步黨', '陳素月'), '南投縣': ('許淑華', '中國國民黨', '許淑華 (1975年)'),
+    '雲林縣': ('劉建國', '民主進步黨', '劉建國 (台灣政治人物)', True), '嘉義市': ('王美惠', '民主進步黨', '王美惠'),
+    '嘉義縣': ('蔡易餘', '民主進步黨', '蔡易餘'), '屏東縣': ('周春米', '民主進步黨', '周春米'), '宜蘭縣': ('林國漳', '民主進步黨', '林國漳'),
+    '花蓮縣': ('游淑貞', '中國國民黨', '游淑貞', True), '臺東縣': ('吳秀華', '中國國民黨', '吳秀華'), '澎湖縣': ('陳振中', '中國國民黨', '陳振中 (澎湖)'),
+    '金門縣': ('陳玉珍', '中國國民黨', '陳玉珍 (政治人物)'), '連江縣': ('王忠銘', '中國國民黨', '王忠銘 (中華民國)'),
+}
 # 黨 → 分類
 PARTIES = [
     ('kmt', '國民黨', ['中國國民黨']),
@@ -157,7 +175,7 @@ NOT_ELECTED = {
     '金門軍管區行政長官': '戰地政務', '戰地政務委員': '戰地政務',
 }
 SINCE = date(1945, 8, 15)
-counted = lambda t: not t.get('acting') and not t.get('note')  # 算進比例的：民選、不是代理
+counted = lambda t: not t.get('acting') and not t.get('note') and not t.get('elect')  # 算進比例的：民選、不是代理、已經就職
 
 
 YEARS = {}  # 條目名（沒有條目就用姓名）→ 表格名字旁寫的（生年, 卒年）
@@ -184,9 +202,8 @@ def api(host, **q):
 # 看起來就是「維基明明有照片卻沒出現」）。結果：{ 條目名: 縮圖網址 }，快取在 data/raw/photos.json（重抓刪掉即可）
 def photos(titles):
     f = RAW.parent / 'photos.json'
-    if f.exists():
-        return json.loads(f.read_text())
-    got = {}
+    got = json.loads(f.read_text()) if f.exists() else {}
+    titles = [t for t in titles if t not in got and t not in got.get('_none', [])]  # 快取裡沒有的才問（新的當選人）
     for i in range(0, len(titles), 50):
         part = titles[i:i + 50]
         d = api('zh.wikipedia.org', action='query', prop='pageimages', piprop='thumbnail', pithumbsize=240, pilimit=50, redirects=1, titles='|'.join(part))['query']
@@ -198,17 +215,20 @@ def photos(titles):
                 k = to.get(k, k)
             if k in src:
                 got[t] = src[k]
-    f.write_text(json.dumps(got, ensure_ascii=False, indent=0))
-    return got
+            else:
+                got.setdefault('_none', []).append(t)  # 問過、沒有主圖：記下來，下次不用再問
+    if titles:
+        f.write_text(json.dumps(got, ensure_ascii=False, indent=0))
+    return {k: v for k, v in got.items() if k != '_none'}
 
 
 # 生卒日期：條目 → 維基數據的出生日（P569）、逝世日（P570）；只知道年的就只寫年。查不到的用表格名字旁的年份。
 # 結果快取在 data/raw/people.json（重抓刪掉即可）
 def people(titles):
     f = RAW.parent / 'people.json'
-    if f.exists():
-        got = json.loads(f.read_text())
-    else:
+    got = json.loads(f.read_text()) if f.exists() else {}
+    titles = [t for t in titles if t not in got and t not in got.get('_none', [])]  # 快取裡沒有的才問（新的當選人）
+    if titles:
         qid = {}
         for i in range(0, len(titles), 50):
             part = titles[i:i + 50]
@@ -227,7 +247,7 @@ def people(titles):
                 v = c.get('mainsnak', {}).get('datavalue', {}).get('value')
                 if v and c.get('rank') != 'deprecated':
                     return v['time'][1:11] if v['precision'] >= 11 else v['time'][1:5]
-        got, ids = {}, sorted(set(qid.values()))
+        ids = sorted(set(qid.values()))
         ent = {}
         for i in range(0, len(ids), 50):
             ent.update(api('www.wikidata.org', action='wbgetentities', ids='|'.join(ids[i:i + 50]), props='claims')['entities'])
@@ -236,7 +256,9 @@ def people(titles):
             b, dd = when(c, 'P569'), when(c, 'P570')
             if b or dd:
                 got[t] = {k: v for k, v in (('born', b), ('died', dd)) if v}
+        got.setdefault('_none', []).extend(t for t in titles if t not in got)  # 問過、查不到：下次不用再問
         f.write_text(json.dumps(got, ensure_ascii=False, indent=0))
+    got = {k: v for k, v in got.items() if k != '_none'}
     for t, (b, dd) in YEARS.items():  # 維基數據沒有的：用表格上的年份
         if t not in got:
             got[t] = {k: v for k, v in (('born', b), ('died', dd)) if v}
@@ -402,12 +424,20 @@ def mark_by(units_all):
 
 
 def main():
+    assert set(ELECT) == set(COUNTIES), set(COUNTIES) ^ set(ELECT)
     counties, old = {}, {}
     parsed = {county: [terms(p, h) for p, h in pages] for county, pages in COUNTIES.items()}
     mark_by([u for units in parsed.values() for u in units])
     for county, pages in COUNTIES.items():
         units = parsed[county]
         allt = fix_terms([t for u in units for t in u])
+        # 2026 當選人：現任（卸任日＝AS_OF）做到就職日，接著畫當選人到 UNTIL
+        name, party, wiki, *recount = ELECT[county]
+        for t in allt:
+            if t['end'] == AS_OF:
+                t['end'] = INAUGURATION
+        allt.append({'name': name, 'party': PARTY_OF[party], 'partyName': party, 'start': INAUGURATION, 'end': UNTIL, 'unit': county, 'wiki': wiki,
+                     'elect': True, **({'recount': True} if recount else {})})
         # 合併的縣市：同一天兩個條目（市、縣）的首長平均；升格前後（臺北縣→新北市）不會同一天都有，自然接起來
         # 先把條目依「合併前的哪一邊」分組：新北、桃園兩個條目是同一邊
         sides = {}
@@ -424,13 +454,14 @@ def main():
             for side in (county, county[:2] + '縣'):
                 ts = sides[side]
                 old[OLD_KEY.get(side, side)] = {'from': first(ts), 'periods': periods_of([ts]), 'terms': iso(ts)}
-    who = people(sorted({t['wiki'] for c in counties.values() for t in c['terms'] if t.get('wiki')} | set(PRESIDENTS)))
+    wikis = {t['wiki'] for c in counties.values() for t in c['terms'] if t.get('wiki')} | set(PRESIDENTS)
+    who = people(sorted(wikis))
     print('生卒日期', len(who), '人')
-    extra = photos(sorted({t['wiki'] for c in counties.values() for t in c['terms'] if t.get('wiki')} | set(PRESIDENTS)))
+    extra = photos(sorted(wikis))
     for t, fn in extra.items():
         who.setdefault(t, {})['photo'] = fn
     print('照片', len(extra), '人')
-    out = {'asOf': AS_OF.isoformat(), 'periods': {k: [a and a.isoformat(), b.isoformat()] for k, (a, b) in PERIODS.items()}, 'parties': [{'key': k, 'label': l, 'names': n} for k, l, n in PARTIES], 'counties': counties, 'old': old, 'people': who}
+    out = {'asOf': AS_OF.isoformat(), 'until': UNTIL.isoformat(), 'elected': ELECTION_DAY.isoformat(), 'periods': {k: [a and a.isoformat(), b.isoformat()] for k, (a, b) in PERIODS.items()}, 'parties': [{'key': k, 'label': l, 'names': n} for k, l, n in PARTIES], 'counties': counties, 'old': old, 'people': who}
     (ROOT / 'src/data/mayor-history.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 
 
